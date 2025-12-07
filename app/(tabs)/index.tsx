@@ -1,98 +1,251 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { phanCongService } from "@/services/phanCongService";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  SafeAreaView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useAuth } from "../../components/ui/AuthContext";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+const COLORS = {
+  primary: "#3B5998",
+  background: "#F0F2F5",
+  white: "#FFFFFF",
+  text: "#333333",
+  lightGray: "#A0A0A0",
+  cardShadow: "#000",
+};
+
+const GIANVIEN_INFO = {
+  name: "Nguyễn Văn An",
+  avatar: "https://thumbs.dreamstime.com/b/avatar-teacher-book-his-hands-d-style-adorable-cartoon-310669103.jpg",
+};
+
+const getVietnameseDay = (day: string) => {
+  const days: { [key: string]: string } = {
+      Mon: "Thứ Hai", Tue: "Thứ Ba", Wed: "Thứ Tư",
+      Thu: "Thứ Năm", Fri: "Thứ Sáu", Sat: "Thứ Bảy", Sun: "Chủ Nhật"
+  };
+  return days[day] || day;
+};
+
+const getDayOfWeekAsNumber = (day: string): number => {
+    const days: { [key: string]: number } = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    return days[day] ?? -1;
+};
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { user } = useAuth();
+  const router = useRouter();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const [rawSchedule, setRawSchedule] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user?.GiangVien.giangvien_id) return;
+
+    const fetchSchedule = async () => {
+      setLoading(true);
+      try {
+        const res = await phanCongService.getLichHomNay(
+          user.GiangVien.giangvien_id
+        );
+        if (res.success && Array.isArray(res.data)) {
+          setRawSchedule(res.data);
+        }
+      } catch (error) {
+        console.error("Failed to fetch schedule:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSchedule();
+  }, [user]);
+
+  const { upcomingClass, nextClasses } = useMemo(() => {
+    if (!rawSchedule || rawSchedule.length === 0) {
+      return { upcomingClass: null, nextClasses: [] };
+    }
+
+    const now = new Date();
+    const currentDayOfWeek = now.getDay(); 
+
+    const mapDayToNumber = (day: string) => {
+      const days: { [key: string]: number } = { 
+        Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 
+      };
+      return days[day] ?? -1;
+    };
+
+    const validClasses = rawSchedule.map((item) => {
+      const itemDayOfWeek = mapDayToNumber(item.thu);
+      
+      const dayDiff = itemDayOfWeek - currentDayOfWeek;
+
+      const classStartDate = new Date(now);
+      classStartDate.setDate(now.getDate() + dayDiff);
+      
+      const [startH, startM] = (item.gio_batdau || "00:00").split(":").map(Number);
+      classStartDate.setHours(startH, startM, 0, 0);
+
+      const classEndDate = new Date(classStartDate);
+      const [endH, endM] = (item.gio_ketthuc || "00:00").split(":").map(Number);
+      classEndDate.setHours(endH, endM, 0, 0);
+
+      return {
+        ...item,
+        startDate: classStartDate,
+        endDate: classEndDate
+      };
+    })
+    .filter((item) => item.endDate > now)
+    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+
+    if (validClasses.length === 0) {
+      return { upcomingClass: null, nextClasses: [] };
+    }
+
+    return {
+      upcomingClass: validClasses[0],
+      nextClasses: validClasses.slice(1),
+    };
+
+  }, [rawSchedule]);
+
+  const handlePressToProfile = () => {
+    router.push("/profile");
+  };
+
+  const handleStartAttendance = () => {
+    if (!upcomingClass) return;
+
+    router.push({
+      pathname: "/chi-tiet-lop",
+      params: {
+        lop_id: upcomingClass.lophocphan_id,
+        ten_lop: upcomingClass.MonHoc.ten_mon,
+        lop_hanhchinh_id: upcomingClass.lop_hanhchinh_id,
+      },
+    });
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <View style={styles.container}>
+        {/* Header and Welcome Section - No change */}
+        <View style={styles.header}>
+          <Image source={{ uri: "https://e7.pngegg.com/pngimages/584/337/png-clipart-ho-chi-minh-city-university-of-technology-and-education-hung-yen-university-of-technology-and-education-ho-chi-minh-city-pedagogical-university-college-estudents-triangle-logo-thumbnail.png" }} style={styles.logo} />
+          <View style={styles.headerIcons}>
+            <TouchableOpacity>
+              <Ionicons name="notifications-outline" size={28} color={COLORS.text} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handlePressToProfile}>
+              <Image source={{ uri: GIANVIEN_INFO.avatar }} style={styles.avatar} />
+            </TouchableOpacity>
+          </View>
+        </View>
+        <View style={styles.welcomeSection}>
+          <Text style={styles.welcomeText}>Chào mừng,</Text>
+          <Text style={styles.teacherName}>Thầy {GIANVIEN_INFO.name}</Text>
+        </View>
+
+        {/* Upcoming Class Section */}
+        {upcomingClass ? (
+          <View style={styles.upcomingCard}>
+            <View style={styles.cardHeader}>
+              <MaterialCommunityIcons name="clock" size={24} color={COLORS.primary} />
+              <Text style={styles.upcomingTitle}>Lớp học sắp tới</Text>
+            </View>
+            <Text style={styles.upcomingCourseName}>{upcomingClass.MonHoc.ten_mon} ({upcomingClass.Lop.ten_lop})</Text>
+            <View style={styles.infoRow}>
+              <Ionicons name="calendar-outline" size={20} color={COLORS.primary} />
+              <Text style={styles.infoText}>{getVietnameseDay(upcomingClass.thu)}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Ionicons name="time-outline" size={20} color={COLORS.primary} />
+              <Text style={styles.infoText}>{upcomingClass.gio_batdau.substring(0, 5)} - {upcomingClass.gio_ketthuc.substring(0, 5)}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Ionicons name="location-outline" size={20} color={COLORS.primary} />
+              <Text style={styles.infoText}>{upcomingClass.phong}</Text>
+            </View>
+            <TouchableOpacity style={styles.actionButton} onPress={handleStartAttendance}>
+              <Text style={styles.actionButtonText}>Bắt đầu điểm danh</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.upcomingCard}>
+             <Text style={styles.upcomingCourseName}>Không có lớp học nào sắp diễn ra.</Text>
+          </View>
+        )}
+
+        {/* Next Classes Section */}
+        <Text style={styles.sectionTitle}>Các lớp học tiếp theo</Text>
+        <FlatList
+          data={nextClasses}
+          keyExtractor={(item) => item.lophocphan_id}
+          ListEmptyComponent={
+            <Text style={styles.emptyListText}>Không có lớp học nào khác.</Text>
+          }
+          renderItem={({ item }) => (
+            <TouchableOpacity style={styles.classItemCard}>
+              <View style={styles.classItemContent}>
+                <Text style={styles.classItemCourseName}>{item.MonHoc.ten_mon}</Text>
+                <Text style={styles.classItemInfo}>{item.Lop.ten_lop} | {getVietnameseDay(item.thu)} | {item.gio_batdau.substring(0, 5)} - {item.gio_ketthuc.substring(0, 5)} | {item.phong}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={24} color={COLORS.lightGray} />
+            </TouchableOpacity>
+          )}
+        />
+      </View>
+    </SafeAreaView>
   );
 }
 
+// Styles không thay đổi
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  safeArea: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, paddingHorizontal: 20, marginTop: 30 },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 10, paddingBottom: 20 },
+  logo: { width: 45, height: 45, resizeMode: "contain" },
+  headerIcons: { flexDirection: "row", alignItems: "center", gap: 15 },
+  avatar: { width: 40, height: 40, borderRadius: 20 },
+  welcomeSection: { marginBottom: 25 },
+  welcomeText: { fontSize: 22, color: COLORS.lightGray },
+  teacherName: { fontSize: 28, fontWeight: "bold", color: COLORS.text },
+  upcomingCard: { backgroundColor: COLORS.white, borderRadius: 15, padding: 20, marginBottom: 25, elevation: 4, shadowColor: COLORS.cardShadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 5 },
+  cardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 15 },
+  upcomingTitle: { fontSize: 16, fontWeight: "600", color: COLORS.primary, marginLeft: 10 },
+  upcomingCourseName: { fontSize: 22, fontWeight: "bold", color: COLORS.text, marginBottom: 15 },
+  infoRow: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
+  infoText: { fontSize: 16, color: COLORS.text, marginLeft: 15 },
+  actionButton: { backgroundColor: COLORS.primary, borderRadius: 10, paddingVertical: 15, alignItems: "center", marginTop: 10 },
+  actionButtonText: { color: COLORS.white, fontSize: 16, fontWeight: "bold" },
+  sectionTitle: { fontSize: 20, fontWeight: "bold", color: COLORS.text, marginBottom: 15 },
+  classItemCard: { backgroundColor: COLORS.white, borderRadius: 10, padding: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10, elevation: 2, shadowColor: COLORS.cardShadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2 },
+  classItemContent: { flex: 1, marginRight: 10 },
+  classItemCourseName: { fontSize: 16, fontWeight: "600", color: COLORS.text },
+  classItemInfo: { fontSize: 14, color: COLORS.lightGray, marginTop: 5 },
+  emptyListText: { color: COLORS.lightGray, textAlign: 'center' }
 });

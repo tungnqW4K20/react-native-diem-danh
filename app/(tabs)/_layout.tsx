@@ -19,17 +19,39 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: 'Trang chủ',
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
         }}
       />
       <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
-        }}
-      />
+      name="lichday"
+      options={{
+        title: 'Lịch dạy',
+        tabBarIcon: ({ color }) => <IconSymbol size={28} name="calendar" color={color} />,
+      }}
+    />
+
+        {/* <Tabs.Screen
+          name="qrscanner" // Tên này phải khớp với tên file `qrscanner.tsx`
+          options={{
+            title: 'Quét QR',
+            tabBarIcon: ({ color }) => <IconSymbol size={28} name="qrcode.viewfinder" color={color} />,
+          }}
+        /> */}
+        <Tabs.Screen
+          name="danh-sach-lop" 
+          options={{
+            title: 'Danh sách lớp',
+            tabBarIcon: ({ color }) => <IconSymbol size={28} name="list.bullet" color={color} />,
+          }}
+        />
+
+      <Tabs.Screen name="explore" options={{ href: null }} />
+      <Tabs.Screen name="qrscanner" options={{ href: null }} />
+      <Tabs.Screen name="profile" options={{ href: null }} />
+      <Tabs.Screen name="login" options={{ href: null }} />
     </Tabs>
   );
 }
+
+
