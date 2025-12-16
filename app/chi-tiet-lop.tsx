@@ -16,10 +16,12 @@ import {
   View,
 } from "react-native";
 // Import service vừa tạo
+import { useAuth } from "@/components/ui/AuthContext";
 import { submitAttendance } from "@/services/diemdanhService"; // Hãy sửa đường dẫn đúng với cấu trúc folder của bạn
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import * as XLSX from "xlsx";
+
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
@@ -143,6 +145,7 @@ const StudentCard = React.memo(({ student, onUpdateAttendance }: { student: Sinh
 // --- MAIN SCREEN COMPONENT ---
 export default function ChiTietLop() {
   const { lop_id, ten_lop, lop_hanhchinh_id} = useLocalSearchParams();
+  const { user } = useAuth();
   const [students, setStudents] = useState<SinhVienWithAttendance[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false); 
@@ -154,7 +157,7 @@ export default function ChiTietLop() {
         try {
           const today = new Date().toISOString().split("T")[0];
 
-          const res = await fetch(`http://172.20.80.1:3000/api/lop-hoc-phan/${lop_id}/sinhvien?ngay=${today}`);
+          const res = await fetch(`http://localhost:3000/api/lop-hoc-phan/${lop_id}/sinhvien?ngay=${today}`);
           const json = await res.json();
 
           if (json.success) {
@@ -494,15 +497,21 @@ const fileUri = (FileSystem as any).cacheDirectory + fileName;
             ghichu: student.note
           };
         });
-
         const today = new Date().toISOString().split('T')[0];
+        
+        if (!user?.taikhoan_id) {
+          Alert.alert("Lỗi", "Không tìm thấy thông tin tài khoản. Vui lòng đăng nhập lại.");
+          return;
+        }
+
         const payload = {
           lophocphan_id: Array.isArray(lop_id) ? lop_id[0] : lop_id,
           ngay: today,
-          nguoi_tao: "4c19959f-4431-452f-8533-2e266d6d502d", 
+          nguoi_tao: user.taikhoan_id,
           danh_sach: danhSachAPI
         };
 
+        console.log("🚀 Đang gửi API...", payload);
         console.log("🚀 Đang gửi API...", payload);
         const result = await submitAttendance(payload);
 

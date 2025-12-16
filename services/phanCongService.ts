@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const BASE_URL = "http://172.20.80.1:3000/api";
+const BASE_URL = "http://localhost:3000/api";
 
 export type PhanCongItemApi = {
   lophocphan_id: string;
@@ -56,11 +56,74 @@ export const phanCongService = {
     const json = await res.json();
     if (!json.success || !Array.isArray(json.data)) return json;
 
-    json.data = json.data.map((item: any) => ({
-      ...item,
-      Lop: { ten_lop: item.lop_hanhchinh_id ?? "Không xác định" },
-    }));
+    // Flatten: Mỗi LopHocPhan có nhiều BuoiHoc => Tạo list các buổi học
+    // CHỈ trả về những buổi học ĐÃ TẠO, không tạo lịch định kỳ ảo
+    const allClasses: any[] = [];
+    json.data.forEach((lhp: any) => {
+      if (lhp.DanhSachBuoiHoc && lhp.DanhSachBuoiHoc.length > 0) {
+        lhp.DanhSachBuoiHoc.forEach((buoi: any) => {
+          allClasses.push({
+            lophocphan_id: lhp.lophocphan_id,
+            ten_lophocphan: lhp.ten_lophocphan,
+            thu: lhp.thu,
+            gio_batdau: lhp.gio_batdau,
+            gio_ketthuc: lhp.gio_ketthuc,
+            phong: lhp.phong,
+            MonHoc: lhp.MonHoc,
+            HocKy: lhp.HocKy,
+            LopHanhChinh: lhp.LopHanhChinh,
+            Lop: lhp.LopHanhChinh || { ten_lop: "Không xác định" },
+            lop_hanhchinh_id: lhp.lop_hanhchinh_id,
+            ten_lophanhchinh: lhp.ten_lophanhchinh,
 
+            // Thông tin buổi học cụ thể
+            buoi_id: buoi.buoi_id,
+            ngay: buoi.ngay,
+            batdau: buoi.batdau,
+            ketthuc: buoi.ketthuc,
+            trangthai: buoi.trangthai,
+          });
+        });
+      }
+    });
+
+    json.data = allClasses;
+    return json;
+  },
+
+  async getLichTuan(giangvien_id: string) {
+    const res = await fetch(
+      `${BASE_URL}/phan-cong/lich-giang-day/tuan?giangvien_id=${giangvien_id}`
+    );
+    const json = await res.json();
+    if (!json.success || !Array.isArray(json.data)) return json;
+
+    const allClasses: any[] = [];
+    json.data.forEach((lhp: any) => {
+      if (lhp.DanhSachBuoiHoc && lhp.DanhSachBuoiHoc.length > 0) {
+        lhp.DanhSachBuoiHoc.forEach((buoi: any) => {
+          allClasses.push({
+            lophocphan_id: lhp.lophocphan_id,
+            thu: lhp.thu,
+            gio_batdau: lhp.gio_batdau,
+            gio_ketthuc: lhp.gio_ketthuc,
+            phong: lhp.phong,
+            MonHoc: lhp.MonHoc,
+            HocKy: lhp.HocKy,
+            LopHanhChinh: lhp.LopHanhChinh,
+            Lop: lhp.LopHanhChinh || { ten_lop: "Không xác định" },
+            lop_hanhchinh_id: lhp.lop_hanhchinh_id,
+            buoi_id: buoi.buoi_id,
+            ngay: buoi.ngay,
+            batdau: buoi.batdau,
+            ketthuc: buoi.ketthuc,
+            trangthai: buoi.trangthai,
+          });
+        });
+      }
+    });
+
+    json.data = allClasses;
     return json;
   },
 };

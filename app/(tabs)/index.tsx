@@ -24,10 +24,7 @@ const COLORS = {
   cardShadow: "#000",
 };
 
-const GIANVIEN_INFO = {
-  name: "Nguyễn Văn An",
-  avatar: "https://thumbs.dreamstime.com/b/avatar-teacher-book-his-hands-d-style-adorable-cartoon-310669103.jpg",
-};
+const DEFAULT_AVATAR = "https://thumbs.dreamstime.com/b/avatar-teacher-book-his-hands-d-style-adorable-cartoon-310669103.jpg";
 
 const getVietnameseDay = (day: string) => {
   const days: { [key: string]: string } = {
@@ -58,8 +55,13 @@ export default function HomeScreen() {
         const res = await phanCongService.getLichHomNay(
           user.GiangVien.giangvien_id
         );
+        console.log("📅 API Response:", res);
+        console.log("📅 Data length:", res.data?.length);
         if (res.success && Array.isArray(res.data)) {
+          console.log("✅ Setting rawSchedule:", res.data);
           setRawSchedule(res.data);
+        } else {
+          console.log("❌ Invalid response format");
         }
       } catch (error) {
         console.error("Failed to fetch schedule:", error);
@@ -72,43 +74,48 @@ export default function HomeScreen() {
   }, [user]);
 
   const { upcomingClass, nextClasses } = useMemo(() => {
+    console.log("🔄 Processing rawSchedule:", rawSchedule);
     if (!rawSchedule || rawSchedule.length === 0) {
+      console.log("⚠️ rawSchedule is empty");
       return { upcomingClass: null, nextClasses: [] };
     }
 
     const now = new Date();
-    const currentDayOfWeek = now.getDay(); 
+    console.log("⏰ Current time:", now);
 
-    const mapDayToNumber = (day: string) => {
-      const days: { [key: string]: number } = { 
-        Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 
-      };
-      return days[day] ?? -1;
-    };
+    // Chỉ xử lý các buổi học ĐÃ TẠO (có buoi_id)
+    const validClasses = rawSchedule
+      .filter((item) => {
+        const hasData = item.buoi_id && item.batdau && item.ketthuc;
+        console.log("🔍 Item check:", { 
+          buoi_id: item.buoi_id, 
+          batdau: item.batdau, 
+          ketthuc: item.ketthuc,
+          hasData 
+        });
+        return hasData;
+      })
+      .map((item) => {
+        const classStartDate = new Date(item.batdau);
+        const classEndDate = new Date(item.ketthuc);
+        const lopHC = item.DanhSachLopHanhChinh?.[0]?.ten_lop;
 
-    const validClasses = rawSchedule.map((item) => {
-      const itemDayOfWeek = mapDayToNumber(item.thu);
-      
-      const dayDiff = itemDayOfWeek - currentDayOfWeek;
 
-      const classStartDate = new Date(now);
-      classStartDate.setDate(now.getDate() + dayDiff);
-      
-      const [startH, startM] = (item.gio_batdau || "00:00").split(":").map(Number);
-      classStartDate.setHours(startH, startM, 0, 0);
+        return {
+          ...item,
+          startDate: classStartDate,
+          endDate: classEndDate,
+          
+        };
+      })
+      .filter((item) => {
+        const isUpcoming = item.endDate > now;
+        console.log("📊 Class:", item.MonHoc?.ten_mon, "End:", item.endDate, "Upcoming:", isUpcoming);
+        return isUpcoming;
+      })
+      .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
 
-      const classEndDate = new Date(classStartDate);
-      const [endH, endM] = (item.gio_ketthuc || "00:00").split(":").map(Number);
-      classEndDate.setHours(endH, endM, 0, 0);
-
-      return {
-        ...item,
-        startDate: classStartDate,
-        endDate: classEndDate
-      };
-    })
-    .filter((item) => item.endDate > now)
-    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+    console.log("✅ Valid classes count:", validClasses.length);
 
     if (validClasses.length === 0) {
       return { upcomingClass: null, nextClasses: [] };
@@ -133,7 +140,7 @@ export default function HomeScreen() {
       params: {
         lop_id: upcomingClass.lophocphan_id,
         ten_lop: upcomingClass.MonHoc.ten_mon,
-        lop_hanhchinh_id: upcomingClass.lop_hanhchinh_id,
+       
       },
     });
   };
@@ -147,7 +154,7 @@ export default function HomeScreen() {
       </SafeAreaView>
     );
   }
-
+  console.log("Upcoming Class:", upcomingClass);
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
@@ -160,13 +167,15 @@ export default function HomeScreen() {
               <Ionicons name="notifications-outline" size={28} color={COLORS.text} />
             </TouchableOpacity>
             <TouchableOpacity onPress={handlePressToProfile}>
-              <Image source={{ uri: GIANVIEN_INFO.avatar }} style={styles.avatar} />
+              <Image source={{ uri: DEFAULT_AVATAR }} style={styles.avatar} />
             </TouchableOpacity>
           </View>
         </View>
         <View style={styles.welcomeSection}>
           <Text style={styles.welcomeText}>Chào mừng,</Text>
-          <Text style={styles.teacherName}>Thầy {GIANVIEN_INFO.name}</Text>
+          <Text style={styles.teacherName}>
+            {user?.GiangVien?.ho} {user?.GiangVien?.ten}
+          </Text>
         </View>
 
         {/* Upcoming Class Section */}
@@ -176,18 +185,29 @@ export default function HomeScreen() {
               <MaterialCommunityIcons name="clock" size={24} color={COLORS.primary} />
               <Text style={styles.upcomingTitle}>Lớp học sắp tới</Text>
             </View>
-            <Text style={styles.upcomingCourseName}>{upcomingClass.MonHoc.ten_mon} ({upcomingClass.Lop.ten_lop})</Text>
+            <Text style={styles.upcomingCourseName}>
+              {upcomingClass.MonHoc?.ten_mon || "Không xác định"} 
+              {upcomingClass.Lop?.ten_lop ? ` (${upcomingClass.ten_lophocphan || "Không xác định"})` : ""}
+            </Text>
             <View style={styles.infoRow}>
               <Ionicons name="calendar-outline" size={20} color={COLORS.primary} />
-              <Text style={styles.infoText}>{getVietnameseDay(upcomingClass.thu)}</Text>
+              <Text style={styles.infoText}>
+                {upcomingClass.ngay 
+                  ? new Date(upcomingClass.ngay).toLocaleDateString("vi-VN") 
+                  : getVietnameseDay(upcomingClass.thu)}
+              </Text>
             </View>
             <View style={styles.infoRow}>
               <Ionicons name="time-outline" size={20} color={COLORS.primary} />
-              <Text style={styles.infoText}>{upcomingClass.gio_batdau.substring(0, 5)} - {upcomingClass.gio_ketthuc.substring(0, 5)}</Text>
+              <Text style={styles.infoText}>
+                {upcomingClass.batdau 
+                  ? `${new Date(upcomingClass.batdau).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} - ${new Date(upcomingClass.ketthuc).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
+                  : `${upcomingClass.gio_batdau?.substring(0, 5) || "00:00"} - ${upcomingClass.gio_ketthuc?.substring(0, 5) || "00:00"}`}
+              </Text>
             </View>
             <View style={styles.infoRow}>
               <Ionicons name="location-outline" size={20} color={COLORS.primary} />
-              <Text style={styles.infoText}>{upcomingClass.phong}</Text>
+              <Text style={styles.infoText}>{upcomingClass.phong || "Chưa xác định"}</Text>
             </View>
             <TouchableOpacity style={styles.actionButton} onPress={handleStartAttendance}>
               <Text style={styles.actionButtonText}>Bắt đầu điểm danh</Text>
@@ -203,15 +223,27 @@ export default function HomeScreen() {
         <Text style={styles.sectionTitle}>Các lớp học tiếp theo</Text>
         <FlatList
           data={nextClasses}
-          keyExtractor={(item) => item.lophocphan_id}
+          keyExtractor={(item, index) => item.buoi_id || `${item.lophocphan_id}-${index}`}
           ListEmptyComponent={
             <Text style={styles.emptyListText}>Không có lớp học nào khác.</Text>
           }
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.classItemCard}>
               <View style={styles.classItemContent}>
-                <Text style={styles.classItemCourseName}>{item.MonHoc.ten_mon}</Text>
-                <Text style={styles.classItemInfo}>{item.Lop.ten_lop} | {getVietnameseDay(item.thu)} | {item.gio_batdau.substring(0, 5)} - {item.gio_ketthuc.substring(0, 5)} | {item.phong}</Text>
+                <Text style={styles.classItemCourseName}>
+                  {item.MonHoc?.ten_mon || "Không xác định"}
+                </Text>
+                <Text style={styles.classItemInfo}>
+                  {item.ten_lophocphan || ""} | {" "}
+                  {/* {item.ten_lophocphan} */}
+                  {item.ngay 
+                    ? new Date(item.ngay).toLocaleDateString("vi-VN") 
+                    : getVietnameseDay(item.thu)} | {" "}
+                  {item.batdau 
+                    ? `${new Date(item.batdau).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} - ${new Date(item.ketthuc).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
+                    : `${item.gio_batdau?.substring(0, 5) || "00:00"} - ${item.gio_ketthuc?.substring(0, 5) || "00:00"}`} | {" "}
+                  {item.phong || "Chưa xác định"}
+                </Text>
               </View>
               <Ionicons name="chevron-forward" size={24} color={COLORS.lightGray} />
             </TouchableOpacity>

@@ -1,3 +1,4 @@
+import { useAuth } from '@/components/ui/AuthContext';
 import { hocKyService } from '@/services/hocKyService';
 import { phanCongService } from '@/services/phanCongService';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,7 +41,7 @@ type PhanCong = {
   phong: string;
   lop_hanhchinh_id: string;
   lophocphan_id: string;
-  
+  ten_lophocphan: string;
   // Các trường hỗ trợ tính toán logic
   startDateTime: Date;
   endDateTime: Date;
@@ -89,6 +90,7 @@ const getDateOfCurrentWeek = (dayStr: string): Date => {
 // =================================================================
 export default function LichDayDonGianScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   
   // State
   const [activeSemester, setActiveSemester] = useState<HocKy['id'] | undefined>();
@@ -108,7 +110,6 @@ export default function LichDayDonGianScreen() {
             name: item.ten_hocky
           }));
           setHOC_KY(mapped);
-          // Mặc định chọn học kỳ đầu tiên (hoặc học kỳ mới nhất tùy logic API trả về)
           setActiveSemester(mapped[0]?.id);
         }
       } catch (error) {
@@ -118,71 +119,72 @@ export default function LichDayDonGianScreen() {
     fetchHocKy();
   }, []);
 
-  // 2. Lấy lịch giảng dạy khi chọn học kỳ
+  // 2. Lấy lịch giảng dạy theo học kỳ (từ BuoiHoc thực tế)
   useEffect(() => {
-    if (!activeSemester) return;
+    if (!activeSemester || !user?.GiangVien?.giangvien_id) return;
 
     const fetchData = async () => {
       setLoading(true);
-      setExpandedSubject(null); // Reset trạng thái mở rộng
+      setExpandedSubject(null);
       try {
         const res = await phanCongService.getLichGiangDay(activeSemester);
-        console.log("res.data", res.data);
-        if (!res.success) {
+        console.log("📅 Lịch giảng dạy API response:", res);
+        
+        if (!res.success || !Array.isArray(res.data)) {
           setPHAN_CONG_DATA([]);
-        } else {
-          const mapThu = (thu: string) => {
-            const map: any = { Mon: "Thứ Hai", Tue: "Thứ Ba", Wed: "Thứ Tư", Thu: "Thứ Năm", Fri: "Thứ Sáu", Sat: "Thứ Bảy", Sun: "Chủ Nhật" };
-            return map[thu] || thu;
-          };
-
-          const formatTime = (t: string | null) => (t ? t.slice(0, 5) : "??:??");
-
-          const mapped = res.data.map((item: any) => {
-            // TÍNH TOÁN NGÀY GIỜ THỰC TẾ
-            // Lưu ý: Đây là logic ánh xạ lịch vào tuần hiện tại để demo trạng thái Past/Future
-            const dateObj = getDateOfCurrentWeek(item.thu);
-            console.log("dateObj",dateObj);
-            const dateString = dateObj.toLocaleDateString('vi-VN'); // DD/MM/YYYY
-            console.log("dateString", dateString);
-            // Tạo đối tượng Date đầy đủ cho Giờ Bắt Đầu
-            const [startH, startM] = (item.gio_batdau || "00:00:00").split(':').map(Number);
-            const startDateTime = new Date(dateObj);
-            startDateTime.setHours(startH, startM, 0, 0);
-            console.log("startDateTime", startDateTime);
-            // Tạo đối tượng Date đầy đủ cho Giờ Kết Thúc
-            const [endH, endM] = (item.gio_ketthuc || "00:00:00").split(':').map(Number);
-            const endDateTime = new Date(dateObj);
-            endDateTime.setHours(endH, endM, 0, 0);
-            console.log("endDateTime",endDateTime);
-            return {
-              id: item.lophocphan_id ?? item.phancong_id,
-              hocky: activeSemester,
-              thu: mapThu(item.thu),
-              ngay: dateString,
-              tenMon: item.MonHoc?.ten_mon ?? "Không rõ môn",
-              tenLop: item.LopHanhChinh?.ten_lop ?? "Chưa có lớp",
-              thoiGian: `${formatTime(item.gio_batdau)} - ${formatTime(item.gio_ketthuc)}`,
-              phong: item.phong ?? "Chưa có phòng",
-              startDateTime: startDateTime,
-              endDateTime: endDateTime
-            };
-          });
-          console.log("mapped", mapped);
-          // Sắp xếp lại lịch theo thứ tự thời gian (Ngày -> Giờ bắt đầu)
-          mapped.sort((a: PhanCong, b: PhanCong) => a.startDateTime.getTime() - b.startDateTime.getTime());
-          
-          setPHAN_CONG_DATA(mapped);
+          return;
         }
+
+        const mapThu = (dateStr: string) => {
+          const date = new Date(dateStr);
+          const days = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+          return days[date.getDay()];
+        };
+
+        const formatTime = (datetime: string) => {
+          const date = new Date(datetime);
+          return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        };
+
+        // Flatten: lấy tất cả BuoiHoc từ các LopHocPhan
+        const allClasses: any[] = [];
+        res.data.forEach((lhp: any) => {
+          if (lhp.DanhSachBuoiHoc && lhp.DanhSachBuoiHoc.length > 0) {
+            lhp.DanhSachBuoiHoc.forEach((buoi: any) => {
+              const startDateTime = new Date(buoi.batdau);
+              const endDateTime = new Date(buoi.ketthuc);
+              const dateString = startDateTime.toLocaleDateString('vi-VN');
+
+              allClasses.push({
+                id: buoi.buoi_id,
+                hocky: activeSemester,
+                thu: mapThu(buoi.ngay),
+                ngay: dateString,
+                tenMon: lhp.MonHoc?.ten_mon ?? "Không rõ môn",
+                tenLop: lhp.ten_lophocphan,
+                ten_lophocphan: lhp.ten_lophocphan,
+                thoiGian: `${formatTime(buoi.batdau)} - ${formatTime(buoi.ketthuc)}`,
+                phong: lhp.phong ?? "Chưa có phòng",
+                lop_hanhchinh_id: lhp.lop_hanhchinh_id,
+                lophocphan_id: lhp.lophocphan_id,
+                startDateTime,
+                endDateTime
+              });
+            });
+          }
+        });
+
+        allClasses.sort((a, b) => a.startDateTime.getTime() - b.startDateTime.getTime());
+        setPHAN_CONG_DATA(allClasses);
       } catch (error) {
-        console.error("Lỗi lấy lịch:", error);
+        console.error("Lỗi lấy lịch giảng dạy:", error);
       } finally {
         setLoading(false);
       }
     };
 
     fetchData();
-  }, [activeSemester]);
+  }, [activeSemester, user]);
 
   // Nhóm các môn học lại
   const subjectsBySemester = useMemo<SubjectGroup[]>(() => {
@@ -255,7 +257,7 @@ export default function LichDayDonGianScreen() {
         onPress={() =>
           router.push({
             pathname: "/chi-tiet-lop",
-            params: { lop_id: item.id, ten_lop: item.tenLop, lop_hanhchinh_id: item.lop_hanhchinh_id, },
+            params: { lop_id: item.lophocphan_id, ten_lop: item.tenLop, lop_hanhchinh_id: item.lop_hanhchinh_id, },
           })
         }
       >
@@ -346,14 +348,14 @@ export default function LichDayDonGianScreen() {
                 </View>
               );
             }}
-            ListEmptyComponent={() => (
-              <View style={styles.emptyContainer}>
-                <Ionicons name="calendar-outline" size={60} color={COLORS.lightGray} />
-                <Text style={styles.emptyText}>Không có lịch dạy cho học kỳ này.</Text>
-              </View>
-            )}
             contentContainerStyle={{ paddingBottom: 20 }}
             showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Ionicons name="calendar-outline" size={60} color={COLORS.lightGray} />
+                <Text style={styles.emptyText}>Không có lịch giảng dạy trong học kỳ này</Text>
+              </View>
+            }
           />
         )}
       </View>

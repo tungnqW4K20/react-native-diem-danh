@@ -1,29 +1,34 @@
+import { giangVienService } from '@/services/giangVienService'; // Import service vừa tạo
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-    Image,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  Image,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
+import { useAuth } from '../../components/ui/AuthContext'; // Import AuthContext
 
 // =================================================================
-// 1. CÁC ĐỊNH NGHĨA KIỂU VÀ DỮ LIỆU (KHÔNG THAY ĐỔI)
+// 1. CÁC ĐỊNH NGHĨA KIỂU VÀ DỮ LIỆU
 // =================================================================
 
-type GiangVien = {
-  hoTen: string;
-  avatarUrl: string;
+// Kiểu dữ liệu khớp với phản hồi từ API Backend
+type GiangVienProfile = {
+  giangvien_id: string;
+  ho_ten: string;
+  ma_gv: string;
   email: string;
-  soDienThoai: string;
-  maGV: string;
-  khoa: string;
-  hocVi: string;
+  sdt: string;
+  don_vi_cong_tac: string;
+  hoc_vi?: string; // Có thể null hoặc undefined
 };
 
 const COLORS = {
@@ -34,49 +39,70 @@ const COLORS = {
   lightGray: '#A0A0A0',
   cardShadow: '#000',
   danger: '#D9534F',
-  divider: '#E9EBF2', // Có thể dùng cho các đường kẻ tinh tế nếu cần
+  divider: '#E9EBF2',
 };
 
-const GIANVIEN_DATA: GiangVien = {
-  hoTen: 'Nguyễn Văn An',
-  avatarUrl: 'https://thumbs.dreamstime.com/b/avatar-teacher-book-his-hands-d-style-adorable-cartoon-310669103.jpg',
-  email: 'an.nguyen@university.edu.vn',
-  soDienThoai: '0987 654 321',
-  maGV: 'GV012345',
-  khoa: 'Khoa Công nghệ thông tin',
-  hocVi: 'Thạc sĩ',
-};
-
+// Avatar mặc định nếu API không trả về ảnh (Hiện tại API chưa có field avatar)
+const DEFAULT_AVATAR = 'https://thumbs.dreamstime.com/b/avatar-teacher-book-his-hands-d-style-adorable-cartoon-310669103.jpg';
 
 // =================================================================
-// 2. COMPONENT MÀN HÌNH THÔNG TIN CÁ NHÂN (ĐÃ CẢI TIẾN UI/UX)
+// 2. COMPONENT MÀN HÌNH THÔNG TIN CÁ NHÂN
 // =================================================================
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const handleLogout = () => {
-    router.push('/login'); 
+  const { user, logout } = useAuth(); // Lấy user và hàm logout từ Context
+
+  const [profile, setProfile] = useState<GiangVienProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Gọi API khi component được mount
+  useEffect(() => {
+    const fetchProfile = async () => {
+      // Kiểm tra xem user đã đăng nhập chưa và có ID không
+      if (!user?.GiangVien?.giangvien_id) {
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      const res = await giangVienService.getProfile(user.GiangVien.giangvien_id);
+
+      if (res.success && res.data) {
+        setProfile(res.data);
+      } else {
+        // Xử lý lỗi nếu cần
+        Alert.alert("Lỗi", "Không thể lấy thông tin giảng viên");
+      }
+      setLoading(false);
+    };
+
+    fetchProfile();
+  }, [user]);
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace('/login'); // Dùng replace để không quay lại được màn hình profile
   };
-  
-  // Component con để render một dòng thông tin
+
+  // --- Các Component con (Giữ nguyên style cũ) ---
+
   type InfoRowProps = {
     icon: React.ComponentProps<typeof Ionicons>['name'];
     label: string;
     value: string;
   };
-  
-  // Component này được giữ lại nhưng sẽ được sử dụng trong một bố cục Card mới
+
   const InfoRow = ({ icon, label, value }: InfoRowProps) => (
     <View style={styles.infoRow}>
       <Ionicons name={icon} size={24} color={COLORS.primary} style={styles.infoIcon} />
       <View style={styles.infoTextContainer}>
         <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
+        <Text style={styles.infoValue}>{value || "Chưa cập nhật"}</Text>
       </View>
     </View>
   );
 
-  // Component cho các hành động như Đăng xuất
   type ActionRowProps = {
       icon: React.ComponentProps<typeof Ionicons>['name'];
       label: string;
@@ -90,13 +116,13 @@ export default function ProfileScreen() {
         <Text style={[styles.actionLabel, { color: color }]}>{label}</Text>
         <Ionicons name="chevron-forward-outline" size={22} color={COLORS.lightGray} />
     </TouchableOpacity>
-  )
+  );
 
-  // Component Card để nhóm các thông tin
   type InfoCardProps = {
       title: string;
       children: React.ReactNode;
   }
+  
   const InfoCard = ({title, children}: InfoCardProps) => (
       <View style={styles.cardContainer}>
           <Text style={styles.cardTitle}>{title}</Text>
@@ -104,37 +130,61 @@ export default function ProfileScreen() {
               {children}
           </View>
       </View>
-  )
+  );
 
+  // --- Render Loading ---
+  if (loading) {
+    return (
+      <SafeAreaView style={[styles.safeArea, {justifyContent: 'center', alignItems: 'center'}]}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </SafeAreaView>
+    );
+  }
+
+  // --- Render nếu chưa có dữ liệu profile ---
+  if (!profile) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={{flex:1, justifyContent:'center', alignItems:'center'}}>
+          <Text style={{color: COLORS.text}}>Không tìm thấy thông tin giảng viên.</Text>
+          <TouchableOpacity onPress={handleLogout} style={{marginTop: 20}}>
+            <Text style={{color: COLORS.primary, fontWeight: 'bold'}}>Đăng xuất</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // --- Render màn hình chính ---
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
       <ScrollView contentContainerStyle={styles.container}>
         
-        {/* Phần Header với Avatar và Tên */}
+        {/* Phần Header */}
         <View style={styles.profileHeader}>
-          <Image source={{ uri: GIANVIEN_DATA.avatarUrl }} style={styles.avatar} />
-          <Text style={styles.nameText}>{GIANVIEN_DATA.hoTen}</Text>
+          <Image source={{ uri: DEFAULT_AVATAR }} style={styles.avatar} />
+          <Text style={styles.nameText}>{profile.ho_ten}</Text>
           <View style={styles.idBadge}>
-            <Text style={styles.idBadgeText}>{GIANVIEN_DATA.maGV}</Text>
+            <Text style={styles.idBadgeText}>{profile.ma_gv}</Text>
           </View>
         </View>
 
         {/* Nhóm thông tin liên lạc */}
         <InfoCard title="Thông tin liên lạc">
-            <InfoRow icon="mail" label="Email" value={GIANVIEN_DATA.email} />
+            <InfoRow icon="mail" label="Email" value={profile.email} />
             <View style={styles.separator} />
-            <InfoRow icon="call" label="Số điện thoại" value={GIANVIEN_DATA.soDienThoai} />
+            <InfoRow icon="call" label="Số điện thoại" value={profile.sdt} />
         </InfoCard>
 
         {/* Nhóm thông tin chuyên môn */}
         <InfoCard title="Thông tin chuyên môn">
-            <InfoRow icon="business" label="Đơn vị công tác" value={GIANVIEN_DATA.khoa} />
+            <InfoRow icon="business" label="Đơn vị công tác" value={profile.don_vi_cong_tac} />
             <View style={styles.separator} />
-            <InfoRow icon="school" label="Học vị" value={GIANVIEN_DATA.hocVi} />
+            <InfoRow icon="school" label="Học vị" value={profile.hoc_vi || "Chưa cập nhật"} />
         </InfoCard>
         
-        {/* Nhóm các hành động về tài khoản */}
+        {/* Nhóm các hành động */}
         <InfoCard title="Tài khoản">
             <ActionRow 
                 icon="log-out-outline" 
@@ -150,7 +200,7 @@ export default function ProfileScreen() {
 }
 
 // =================================================================
-// 3. TOÀN BỘ STYLES (ĐÃ ĐƯỢC THIẾT KẾ LẠI)
+// 3. STYLES (Giữ nguyên như cũ)
 // =================================================================
 const styles = StyleSheet.create({
   safeArea: {
@@ -177,7 +227,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 8,
-
   },
   nameText: {
     fontSize: 26,
@@ -197,7 +246,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  // Card styles
   cardContainer: {
     marginBottom: 20,
   },
@@ -211,14 +259,13 @@ const styles = StyleSheet.create({
   cardBody: {
     backgroundColor: COLORS.white,
     borderRadius: 15,
-    overflow: 'hidden', // Quan trọng để bo góc các phần tử con
+    overflow: 'hidden',
     elevation: 2,
     shadowColor: COLORS.cardShadow,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 5,
   },
-  // Info Row styles
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -243,10 +290,9 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: 1,
-    backgroundColor: COLORS.background, // Dùng màu nền để tạo đường kẻ tinh tế
+    backgroundColor: COLORS.background,
     marginHorizontal: 16,
   },
-  // Action Row styles
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',

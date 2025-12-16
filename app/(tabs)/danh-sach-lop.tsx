@@ -37,7 +37,7 @@ export default function DanhSachLopScreen() {
 
       try {
         console.log("➡️ Fetching data from API...");
-        const response = await fetch("http://172.20.80.1:3000/api/lop");
+        const response = await fetch("http://localhost:3000/api/lop");
         console.log("Response status:", response.status);
 
         if (!response.ok) {
@@ -46,8 +46,11 @@ export default function DanhSachLopScreen() {
 
         const result = await response.json();
         console.log("API result:", result);
+        console.log("✅ Data length:", result.data?.length);
+        console.log("📋 First item:", result.data?.[0]);
 
-        if (result.success) {
+        if (result.success && Array.isArray(result.data)) {
+          console.log("Setting list with data:", result.data);
           setList(result.data);
         } else {
           setError(result.message || "Lỗi không xác định từ server");
@@ -67,6 +70,10 @@ export default function DanhSachLopScreen() {
 
   // Filter list theo search
   const filteredList = useMemo(() => {
+    console.log("🔍 Computing filteredList. list:", list);
+    console.log("🔍 list is array?", Array.isArray(list));
+    console.log("🔍 list length:", list?.length);
+    if (!Array.isArray(list)) return [];
     if (!searchQuery) return list;
     const lower = searchQuery.toLowerCase();
     return list.filter(
@@ -77,11 +84,20 @@ export default function DanhSachLopScreen() {
     );
   }, [list, searchQuery]);
 
+  console.log("📊 filteredList:", filteredList);
+  console.log("📊 filteredList length:", filteredList.length);
+  console.log("📊 currentPage:", currentPage);
+
   const totalPages = Math.ceil(filteredList.length / ITEMS_PER_PAGE);
 
   const paginatedData = useMemo(() => {
+    console.log("📄 Computing paginatedData from filteredList:", filteredList);
+    if (!Array.isArray(filteredList)) return [];
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredList.slice(start, start + ITEMS_PER_PAGE);
+    console.log("📄 Slicing from", start, "to", start + ITEMS_PER_PAGE);
+    const result = filteredList.slice(start, start + ITEMS_PER_PAGE);
+    console.log("📄 paginatedData result:", result);
+    return result;
   }, [filteredList, currentPage]);
 
   const handleNextPage = () => {
